@@ -218,11 +218,11 @@ The default behavior is display buffer and focus."
   "Display a temporary BUFFER according to CONFIG.
 BUFFER must be a valid oboe buffer."
   (let* ((config
-          (or (alist-get
+          (or (buffer-local-value 'oboe--private-config buffer)
+              (alist-get
                (gethash (or buffer (error "Invalid buffer!"))
                         oboe--buffers)
-               oboe-config-alist)
-              (buffer-local-value 'oboe--private-config buffer)))
+               oboe-config-alist)))
          (display-method
           (or (plist-get config :display)
               oboe-default-display-method
@@ -445,7 +445,6 @@ P. S.  You can lift on one buffer for multiple times."
                   oboe-default-lift-method)))
     (dolist (in buffers)
       (with-current-buffer buf (funcall lift in)))
-    (oboe-display-buffer buf)
     buf))
 
 ;;;###autoload
@@ -499,7 +498,7 @@ CTXT-BUF, PIPE-BUF, COMMAND and CONFIG are provided to `oboe-pipe-commit'."
      header-line-format
      (concat
       (format "Command: %s " (propertize (help-fns-function-name command)
-                                         'face font-lock-function-name-face))
+                                         'face 'font-lock-function-name-face))
       "Commit: " (propertize oboe-pipe-commit-keybinding 'face 'highlight)
       " Abort: " (propertize oboe-pipe-abort-keybinding 'face 'highlight)
       " Reselect: " (propertize oboe-pipe-reset-keybinding 'face 'highlight)))
@@ -535,13 +534,6 @@ CONFIG is provided to `oboe-new'."
          (oboe-read-config "Oboe config: ")))
   (oboe-pipe-setup command (current-buffer) (oboe-new config) config))
 
-(defun oboe-blow-capture-region (buf)
-  "Capture selected region in BUF, return (beginning end)."
-  (with-current-buffer buf
-    (if (use-region-p)
-        (list (region-beginning) (region-end))
-      (list (point) (point)))))
-
 (defun oboe-blow-cleanup (ctxt buf)
   "Clean up window of BUF, then focus CTXT."
   (let ((cw (get-buffer-window ctxt))
@@ -551,6 +543,13 @@ CONFIG is provided to `oboe-new'."
       (delete-window w))
     (when (window-live-p cw)
       (select-window cw))))
+
+(defun oboe-blow-capture-region (buf)
+  "Capture selected region in BUF, return (beginning end)."
+  (with-current-buffer buf
+    (if (use-region-p)
+        (list (region-beginning) (region-end))
+      (list (point) (point)))))
 
 (defun oboe-blow-lift (buf &optional transformer capturer)
   "Guard and record region in buffer BUF.
@@ -565,7 +564,7 @@ should have the same function prototype as `oboe-blow-capture-region'."
     (let ((region (funcall capturer buf)))
       (apply transformer buf region)
       (with-current-buffer buf
-        (defvar oboe-blow--lifted-ovs nil)
+        (defvar-local oboe-blow--lifted-ovs nil)
         (when-let* ((ov (apply #'make-overlay (append region (list nil t)))))
           (overlay-put ov 'face 'region)
           (overlay-put ov 'keymap
@@ -592,8 +591,8 @@ should have the same function prototype as `oboe-blow-capture-region'."
                  (with-silent-modifications
                    (remove-text-properties start end props)))
                (delete-overlay ov)
-               (setq oboe-blow--lifted-ovs
-                     (assq-delete-all key oboe-blow--lifted-ovs)))))))
+               (setq-local oboe-blow--lifted-ovs
+                           (assq-delete-all key oboe-blow--lifted-ovs)))))))
      0 t)))
 
 (defun oboe-blow-project (buf &optional transformer)
